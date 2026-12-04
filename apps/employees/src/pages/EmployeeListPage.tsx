@@ -40,8 +40,8 @@ export function EmployeeListPage() {
     fetchData();
   }, [search, status, departmentId, page]);
 
-  // FORÇADO PARA TESTE: Troque para 'user?.role === "admin" || user?.role === "rh"' depois
-  const canWrite = true; 
+  // FORÇADO PARA TESTE
+  const canWrite = true;
   
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -67,7 +67,7 @@ export function EmployeeListPage() {
     window.print();
   };
 
-  // --- FUNÇÃO DE UPLOAD ---
+  // --- FUNÇÃO DE UPLOAD ROBUSTA ---
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -76,20 +76,51 @@ export function EmployeeListPage() {
     setImportMessage(null);
     setError(null);
 
+    // Verifica se é um arquivo Excel válido
+    if (!file.name.endsWith('.xlsx') && !file.name.endsWith('.xls')) {
+      setError('Por favor, selecione um arquivo Excel válido (.xlsx ou .xls).');
+      setImporting(false);
+      e.target.value = '';
+      return;
+    }
+
     try {
       const data = await file.arrayBuffer();
-      const workbook = XLSX.read(data, { type: 'array' });
+      
+      // Tenta ler o arquivo com a biblioteca XLSX
+      let workbook;
+      try {
+        workbook = XLSX.read(data, { type: 'array' });
+      } catch (readError) {
+        throw new Error('Não foi possível ler o arquivo. Verifique se ele não está corrompido ou protegido por senha.');
+      }
+
       const sheetName = workbook.SheetNames[0];
-      if (!sheetName) throw new Error('A planilha não contém abas válidas.');
+      if (!sheetName) {
+        throw new Error('O arquivo não contém nenhuma aba (planilha).');
+      }
       
       const worksheet = workbook.Sheets[sheetName];
-      if (!worksheet) throw new Error('Não foi possível ler os dados da planilha.');
+      if (!worksheet) {
+        throw new Error('Não foi possível acessar a primeira aba da planilha.');
+      }
       
       const json: any[] = XLSX.utils.sheet_to_json(worksheet);
 
+      if (json.length === 0) {
+        throw new Error('A planilha está vazia. Adicione pelo menos uma linha de dados.');
+      }
+
+      // Verifica se a coluna obrigatória "Nome" existe
+      const firstRow = json[0];
+      if (!firstRow['Nome'] && !firstRow['nome'] && !firstRow['Nome Completo']) {
+        throw new Error('A planilha precisa ter uma coluna chamada "Nome" (ou "nome" ou "Nome Completo") na primeira linha.');
+      }
+
+      // Mapeia as colunas, preenchendo com null o que não existir
       const rows = json.map((row) => ({
-        fullName: row['Nome'] || row['nome'] || row['Nome Completo'] || '',
-        role: row['Cargo'] || row['cargo'] || '',
+        fullName: row['Nome'] || row['nome'] || row['Nome Completo'] || 'Sem nome',
+        role: row['Cargo'] || row['cargo'] || 'Não informado',
         departmentId: row['Departamento ID'] || row['departmentId'] || '00000000-0000-0000-0000-000000000000',
         unitId: row['Unidade ID'] || row['unitId'] || '00000000-0000-0000-0000-000000000000',
         birthDate: row['Nascimento'] || row['birthDate'] || '1900-01-01',
