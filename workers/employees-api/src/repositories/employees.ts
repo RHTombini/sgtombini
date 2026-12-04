@@ -33,7 +33,7 @@ export async function getEmployee(supabase: SupabaseClient, id: string): Promise
 
 export async function createEmployee(
   supabase: SupabaseClient,
-  input: EmployeeCreateInput,
+  input: EmployeeCreateInput & Record<string, any>, // Permite campos extras
   actorId: string
 ): Promise<Employee> {
   const { data, error } = await supabase
@@ -47,9 +47,24 @@ export async function createEmployee(
       start_date: input.startDate,
       corporate_email: input.corporateEmail ?? null,
       mobile_phone: input.mobilePhone ?? null,
-      status: 'active',
+      status: input.status ?? 'active',
       created_by: actorId,
       updated_by: actorId,
+      // CAMPOS NOVOS
+      employer: input.employer ?? null,
+      quantity: input.quantity ?? 1,
+      cpf: input.cpf ?? null,
+      registration: input.registration ?? null,
+      salary_wallet: input.salaryWallet ?? null,
+      salary_real: input.salaryReal ?? null,
+      insalubrity: input.insalubrity ?? false,
+      insalubrity_percent: input.insalubrityPercent ?? null,
+      hazard: input.hazard ?? false,
+      hazard_percent: input.hazardPercent ?? null,
+      negotiations: input.negotiations ?? null,
+      pix: input.pix ?? null,
+      notes: input.notes ?? null,
+      "Fazenda": input.Fazenda ?? null,
     })
     .select('*')
     .single();
@@ -61,10 +76,11 @@ export async function createEmployee(
 export async function updateEmployee(
   supabase: SupabaseClient,
   id: string,
-  input: EmployeeUpdateInput,
+  input: EmployeeUpdateInput & Record<string, any>,
   actorId: string
 ): Promise<Employee> {
   const patch: Record<string, unknown> = { updated_by: actorId };
+  
   if (input.fullName !== undefined) patch.full_name = input.fullName;
   if (input.role !== undefined) patch.role = input.role;
   if (input.departmentId !== undefined) patch.department_id = input.departmentId;
@@ -74,6 +90,22 @@ export async function updateEmployee(
   if (input.corporateEmail !== undefined) patch.corporate_email = input.corporateEmail;
   if (input.mobilePhone !== undefined) patch.mobile_phone = input.mobilePhone;
   if (input.status !== undefined) patch.status = input.status;
+  
+  // CAMPOS NOVOS
+  if (input.employer !== undefined) patch.employer = input.employer;
+  if (input.quantity !== undefined) patch.quantity = input.quantity;
+  if (input.cpf !== undefined) patch.cpf = input.cpf;
+  if (input.registration !== undefined) patch.registration = input.registration;
+  if (input.salaryWallet !== undefined) patch.salary_wallet = input.salaryWallet;
+  if (input.salaryReal !== undefined) patch.salary_real = input.salaryReal;
+  if (input.insalubrity !== undefined) patch.insalubrity = input.insalubrity;
+  if (input.insalubrityPercent !== undefined) patch.insalubrity_percent = input.insalubrityPercent;
+  if (input.hazard !== undefined) patch.hazard = input.hazard;
+  if (input.hazardPercent !== undefined) patch.hazard_percent = input.hazardPercent;
+  if (input.negotiations !== undefined) patch.negotiations = input.negotiations;
+  if (input.pix !== undefined) patch.pix = input.pix;
+  if (input.notes !== undefined) patch.notes = input.notes;
+  if (input.Fazenda !== undefined) patch["Fazenda"] = input.Fazenda;
 
   const { data, error } = await supabase
     .from(TABLE)
