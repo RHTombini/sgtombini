@@ -14,6 +14,18 @@ const rowSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   corporateEmail: z.string().email().nullable().optional(),
   mobilePhone: z.string().nullable().optional(),
+  // Campos extras (opcionais, se você quiser persistir)
+  cpf: z.string().nullable().optional(),
+  registration: z.string().nullable().optional(),
+  salaryWallet: z.string().nullable().optional(),
+  salaryReal: z.string().nullable().optional(),
+  insalubrity: z.boolean().optional(),
+  insalubrityPercent: z.string().nullable().optional(),
+  hazard: z.boolean().optional(),
+  hazardPercent: z.string().nullable().optional(),
+  negotiations: z.string().nullable().optional(),
+  pix: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
 });
 
 const bodySchema = z.object({
