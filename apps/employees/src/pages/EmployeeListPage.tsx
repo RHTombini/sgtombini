@@ -14,7 +14,7 @@ export function EmployeeListPage() {
   // Filtros
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('active'); // Aba ativa por padrão
-  const [department, setDepartment] = useState('');
+  const [departmentId, setDepartmentId] = useState(''); // Corrigido para departmentId
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function EmployeeListPage() {
     setLoading(true);
     setError(null);
     employeesApi
-      .list({ search, status, department, page, pageSize })
+      .list({ search, status, departmentId, page, pageSize }) // Passando departmentId
       .then((r) => {
         setItems(r.items);
         setTotal(r.total);
@@ -37,7 +37,7 @@ export function EmployeeListPage() {
 
   useEffect(() => {
     fetchData();
-  }, [search, status, department, page]);
+  }, [search, status, departmentId, page]);
 
   const canWrite = user?.role === 'admin' || user?.role === 'rh';
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -51,7 +51,6 @@ export function EmployeeListPage() {
   };
 
   const exportToWord = () => {
-    // Implementação básica via Blob
     const html = `<html><body><h1>Relatório de Colaboradores (${status})</h1><table border="1"><tr><th>Nome</th><th>Cargo</th></tr>${items.map(e => `<tr><td>${e.fullName}</td><td>${e.role}</td></tr>`).join('')}</table></body></html>`;
     const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
     const url = URL.createObjectURL(blob);
@@ -70,7 +69,6 @@ export function EmployeeListPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setImporting(true);
-    // Aqui entraria a lógica real de upload para o Worker/Supabase
     setTimeout(() => {
       alert(`Arquivo ${file.name} importado com sucesso! (Simulação)`);
       setImporting(false);
@@ -137,9 +135,9 @@ export function EmployeeListPage() {
         />
         <input
           className="ds-input"
-          placeholder="Filtrar por departamento..."
-          value={department}
-          onChange={(e) => { setPage(1); setDepartment(e.target.value); }}
+          placeholder="Filtrar por departamento (ID ou nome)..."
+          value={departmentId}
+          onChange={(e) => { setPage(1); setDepartmentId(e.target.value); }}
         />
       </div>
 
