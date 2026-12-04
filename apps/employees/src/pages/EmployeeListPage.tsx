@@ -11,22 +11,23 @@ export function EmployeeListPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   
-  // Filtros
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('active'); // Aba ativa por padrão
-  const [departmentId, setDepartmentId] = useState(''); // Corrigido para departmentId
+  const [status, setStatus] = useState('active');
+  const [departmentId, setDepartmentId] = useState('');
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
   
-  const pageSize = 50; // Aumentei para 50 para caber mais na tabela
+  const [importing, setImporting] = useState(false);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
+  
+  const pageSize = 50;
 
   const fetchData = () => {
     setLoading(true);
     setError(null);
     employeesApi
-      .list({ search, status, departmentId, page, pageSize }) // Passando departmentId
+      .list({ search, status, departmentId, page, pageSize })
       .then((r) => {
         setItems(r.items);
         setTotal(r.total);
@@ -61,19 +62,52 @@ export function EmployeeListPage() {
   };
 
   const exportToPDF = () => {
-    window.print(); // Solução rápida: usa o diálogo de impressão do navegador (Salvar como PDF)
+    window.print();
   };
 
-  // --- FUNÇÕES DE UPLOAD (MOCK) ---
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // --- FUNÇÃO DE UPLOAD (LÊ O EXCEL NO NAVEGADOR E ENVIA JSON) ---
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
     setImporting(true);
-    setTimeout(() => {
-      alert(`Arquivo ${file.name} importado com sucesso! (Simulação)`);
+    setImportMessage(null);
+    setError(null);
+
+    try {
+      // 1. Lê o arquivo Excel no frontend
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data, { type: 'array' });
+      const sheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[sheetName];
+      
+      // Converte a planilha para JSON
+      const json = XLSX.utils.sheet_to_json(worksheet);
+      
+      // 2. Envia o JSON para o Worker
+      const response = await fetch(`${import.meta.env.VITE_EMPLOYEES_API_URL}/v1/employees/import-json`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('sgt.access_token')}`,
+        },
+        body: JSON.stringify({ employees: json }),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json();
+        throw new Error(errData.error?.message || 'Erro ao importar dados');
+      }
+
+      setImportMessage(`${json.length} colaboradores importados com sucesso!`);
+      fetchData(); // Recarrega a lista
+      
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro desconhecido no upload');
+    } finally {
       setImporting(false);
-      fetchData();
-    }, 1500);
+      e.target.value = ''; // Permite subir o mesmo arquivo novamente
+    }
   };
 
   return (
@@ -82,12 +116,11 @@ export function EmployeeListPage() {
         <h1>Colaboradores</h1>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
           
-          {/* Relatórios */}
           <select className="ds-input" onChange={(e) => {
             if (e.target.value === 'excel') exportToExcel();
             if (e.target.value === 'pdf') exportToPDF();
             if (e.target.value === 'word') exportToWord();
-            e.target.value = ''; // Reset
+            e.target.value = '';
           }}>
             <option value="">Gerar Relatório...</option>
             <option value="excel">Excel (.xlsx)</option>
@@ -95,13 +128,12 @@ export function EmployeeListPage() {
             <option value="word">Word (.doc)</option>
           </select>
 
-          {/* Importação em Massa */}
           {canWrite && (
             <label className="ds-button ds-button--secondary" style={{ cursor: 'pointer' }}>
-              {importing ? 'Importando...' : '↑ Importar Lote'}
+              {importing ? 'Processando...' : '↑ Importar Lote (Excel)'}
               <input 
                 type="file" 
-                accept=".pdf,.xls,.xlsx,.doc,.docx" 
+                accept=".xlsx,.xls" // Por enquanto, apenas Excel
                 style={{ display: 'none' }} 
                 onChange={handleFileUpload}
                 disabled={importing}
@@ -109,7 +141,6 @@ export function EmployeeListPage() {
             </label>
           )}
 
-          {/* Novo Colaborador */}
           {canWrite && (
             <Link to="/colaboradores/novo" className="ds-button ds-button--primary">
               + Novo Colaborador
@@ -118,14 +149,15 @@ export function EmployeeListPage() {
         </div>
       </div>
 
-      {/* ABAS DE STATUS */}
+      {importMessage && <div style={{ padding: '12px', background: '#E8F2D4', color: '#65A70A', borderRadius: '8px', marginBottom: '16px' }}>{importMessage}</div>}
+      {error && <div className="ds-field-error" style={{ marginBottom: '16px' }}>{error}</div>}
+
       <div className="emp-tabs">
         <button className={`emp-tab ${status === 'active' ? 'active' : ''}`} onClick={() => { setStatus('active'); setPage(1); }}>Ativos</button>
         <button className={`emp-tab ${status === 'inactive' ? 'active' : ''}`} onClick={() => { setStatus('inactive'); setPage(1); }}>Afastados</button>
         <button className={`emp-tab ${status === 'terminated' ? 'active' : ''}`} onClick={() => { setStatus('terminated'); setPage(1); }}>Desligados</button>
       </div>
 
-      {/* FILTROS */}
       <div className="emp-filters">
         <input
           className="ds-input"
@@ -135,15 +167,12 @@ export function EmployeeListPage() {
         />
         <input
           className="ds-input"
-          placeholder="Filtrar por departamento (ID ou nome)..."
+          placeholder="Filtrar por departamento..."
           value={departmentId}
           onChange={(e) => { setPage(1); setDepartmentId(e.target.value); }}
         />
       </div>
 
-      {error && <div className="ds-field-error">{error}</div>}
-
-      {/* TABELA COM ROLAGEM HORIZONTAL */}
       <div style={{ overflowX: 'auto', background: '#fff', borderRadius: '8px', border: '1px solid #E5E9E1' }}>
         <table className="ds-table" style={{ minWidth: '2000px' }}>
           <thead>
