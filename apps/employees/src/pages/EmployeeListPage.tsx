@@ -5,6 +5,15 @@ import { employeesApi } from '../services/api';
 import { useAuth } from '../app/auth-context';
 import * as XLSX from 'xlsx';
 
+// Função para normalizar o nome da coluna (remove acentos, espaços e deixa minúsculo)
+function normalizeKey(key: string): string {
+  return key
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // Remove acentos
+    .replace(/[^a-zA-Z0-9]/g, '')    // Remove espaços e símbolos
+    .toLowerCase();
+}
+
 export function EmployeeListPage() {
   const { user } = useAuth();
   const [items, setItems] = useState<Employee[]>([]);
@@ -40,9 +49,7 @@ export function EmployeeListPage() {
     fetchData();
   }, [search, status, departmentId, page]);
 
-  // FORÇADO PARA TESTE
-  const canWrite = true;
-  
+  const canWrite = true; // FORÇADO PARA TESTE
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   // --- FUNÇÕES DE EXPORTAÇÃO ---
@@ -67,7 +74,7 @@ export function EmployeeListPage() {
     window.print();
   };
 
-  // --- FUNÇÃO DE UPLOAD ROBUSTA ---
+  // --- FUNÇÃO DE UPLOAD COM MAPEAMENTO FLEXÍVEL ---
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -76,70 +83,71 @@ export function EmployeeListPage() {
     setImportMessage(null);
     setError(null);
 
-    // Verifica se é um arquivo Excel válido
-    if (!file.name.endsWith('.xlsx') && !file.name.endsWith('.xls')) {
-      setError('Por favor, selecione um arquivo Excel válido (.xlsx ou .xls).');
-      setImporting(false);
-      e.target.value = '';
-      return;
-    }
-
     try {
       const data = await file.arrayBuffer();
-      
-      // Tenta ler o arquivo com a biblioteca XLSX
-      let workbook;
-      try {
-        workbook = XLSX.read(data, { type: 'array' });
-      } catch (readError) {
-        throw new Error('Não foi possível ler o arquivo. Verifique se ele não está corrompido ou protegido por senha.');
-      }
-
+      const workbook = XLSX.read(data, { type: 'array' });
       const sheetName = workbook.SheetNames[0];
-      if (!sheetName) {
-        throw new Error('O arquivo não contém nenhuma aba (planilha).');
-      }
+      if (!sheetName) throw new Error('A planilha não contém abas.');
       
       const worksheet = workbook.Sheets[sheetName];
-      if (!worksheet) {
-        throw new Error('Não foi possível acessar a primeira aba da planilha.');
-      }
+      if (!worksheet) throw new Error('Não foi possível ler a planilha.');
       
+      // Lê os dados como JSON (a primeira linha vira as chaves)
       const json: any[] = XLSX.utils.sheet_to_json(worksheet);
 
       if (json.length === 0) {
-        throw new Error('A planilha está vazia. Adicione pelo menos uma linha de dados.');
+        throw new Error('A planilha está vazia.');
       }
 
-      // Verifica se a coluna obrigatória "Nome" existe
+      // Pega a primeira linha para descobrir quais colunas existem
       const firstRow = json[0];
-      if (!firstRow['Nome'] && !firstRow['nome'] && !firstRow['Nome Completo']) {
-        throw new Error('A planilha precisa ter uma coluna chamada "Nome" (ou "nome" ou "Nome Completo") na primeira linha.');
-      }
+      const availableKeys = Object.keys(firstRow);
+      
+      // Cria um "dicionário" das colunas normalizadas para o nome original
+      // Ex: se a coluna for "Nome Completo", o dicionário terá "nomecompleto" -> "Nome Completo"
+      const keyMap: Record<string, string> = {};
+      availableKeys.forEach(k => {
+        keyMap[normalizeKey(k)] = k;
+      });
 
-      // Mapeia as colunas, preenchendo com null o que não existir
+      // Função que busca o valor da coluna, independente de acento/maiúscula/ordem
+      const getVal = (row: any, aliases: string[]) => {
+        for (const alias of aliases) {
+          const normalized = normalizeKey(alias);
+          if (keyMap[normalized]) {
+            return row[keyMap[normalized]];
+          }
+        }
+        return null;
+      };
+
+      // Mapeia os dados usando a função inteligente
       const rows = json.map((row) => ({
-        fullName: row['Nome'] || row['nome'] || row['Nome Completo'] || 'Sem nome',
-        role: row['Cargo'] || row['cargo'] || 'Não informado',
-        departmentId: row['Departamento ID'] || row['departmentId'] || '00000000-0000-0000-0000-000000000000',
-        unitId: row['Unidade ID'] || row['unitId'] || '00000000-0000-0000-0000-000000000000',
-        birthDate: row['Nascimento'] || row['birthDate'] || '1900-01-01',
-        startDate: row['Data Início'] || row['startDate'] || new Date().toISOString().split('T')[0],
-        corporateEmail: row['Email'] || row['corporateEmail'] || null,
-        mobilePhone: row['Celular'] || row['mobilePhone'] || null,
-        cpf: row['CPF'] || row['cpf'] || null,
-        registration: row['Registro'] || row['registration'] || null,
-        salaryWallet: row['Salário Carteira'] || row['salaryWallet'] || null,
-        salaryReal: row['Salário Real'] || row['salaryReal'] || null,
-        insalubrity: row['Insalubridade'] || row['insalubrity'] || false,
-        insalubrityPercent: row['Insalubridade %'] || row['insalubrityPercent'] || null,
-        hazard: row['Periculosidade'] || row['hazard'] || false,
-        hazardPercent: row['Periculosidade %'] || row['hazardPercent'] || null,
-        negotiations: row['Negociações'] || row['negotiations'] || null,
-        pix: row['PIX'] || row['pix'] || null,
-        notes: row['Observação'] || row['notes'] || null,
+        fullName: getVal(row, ['Nome', 'Nome Completo', 'Colaborador']) || 'Sem nome',
+        role: getVal(row, ['Cargo', 'Função', 'Role']) || 'Não informado',
+        departmentId: getVal(row, ['Departamento ID', 'DepartamentoID', 'DepartmentId']) || '00000000-0000-0000-0000-000000000000',
+        unitId: getVal(row, ['Unidade ID', 'UnidadeID', 'UnitId']) || '00000000-0000-0000-0000-000000000000',
+        birthDate: getVal(row, ['Nascimento', 'Data Nascimento', 'BirthDate']) || '1900-01-01',
+        startDate: getVal(row, ['Data Início', 'Data Inicio', 'Admissão', 'StartDate']) || new Date().toISOString().split('T')[0],
+        corporateEmail: getVal(row, ['Email', 'E-mail', 'CorporateEmail']),
+        mobilePhone: getVal(row, ['Celular', 'WhatsApp', 'MobilePhone', 'Telefone']),
+        cpf: getVal(row, ['CPF', 'Documento']),
+        registration: getVal(row, ['Registro', 'Matrícula', 'Registration']),
+        salaryWallet: getVal(row, ['Salário Carteira', 'Salario Carteira', 'SalaryWallet']),
+        salaryReal: getVal(row, ['Salário Real', 'Salario Real', 'SalaryReal']),
+        insalubrity: getVal(row, ['Insalubridade', 'Insalubrity']),
+        insalubrityPercent: getVal(row, ['Insalubridade %', 'Percentual Insalubridade']),
+        hazard: getVal(row, ['Periculosidade', 'Hazard']),
+        hazardPercent: getVal(row, ['Periculosidade %', 'Percentual Periculosidade']),
+        negotiations: getVal(row, ['Negociações', 'Negociacoes']),
+        pix: getVal(row, ['PIX', 'Pix']),
+        notes: getVal(row, ['Observação', 'Observacao', 'Notas']),
       }));
 
+      // Avisa quais colunas foram encontradas para o usuário
+      const foundColumns = availableKeys.join(', ');
+      console.log('Colunas encontradas na planilha:', foundColumns);
+      
       const response = await fetch(`${import.meta.env.VITE_EMPLOYEES_API_URL}/v1/employees/import`, {
         method: 'POST',
         headers: {
@@ -155,7 +163,7 @@ export function EmployeeListPage() {
       }
 
       const result = await response.json();
-      setImportMessage(`Importação concluída: ${result.data.inserted} inseridos, ${result.data.skipped} ignorados.`);
+      setImportMessage(`Sucesso! ${result.data.inserted} importados. (Colunas lidas: ${foundColumns})`);
       fetchData();
       
     } catch (err) {
@@ -187,13 +195,7 @@ export function EmployeeListPage() {
           {canWrite && (
             <label className="ds-button ds-button--secondary" style={{ cursor: 'pointer' }}>
               {importing ? 'Processando...' : '↑ Importar Lote (Excel)'}
-              <input 
-                type="file" 
-                accept=".xlsx,.xls"
-                style={{ display: 'none' }} 
-                onChange={handleFileUpload}
-                disabled={importing}
-              />
+              <input type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={handleFileUpload} disabled={importing} />
             </label>
           )}
 
