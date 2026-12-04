@@ -5,6 +5,7 @@ import { createSupabaseClient } from '../supabase';
 import { importEmployees } from '../repositories/import-jobs';
 import { sendAudit } from '../audit-client';
 
+// Schema flexível para aceitar todos os campos novos
 const rowSchema = z.object({
   fullName: z.string().trim().min(3),
   role: z.string().trim().min(2),
@@ -14,18 +15,21 @@ const rowSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   corporateEmail: z.string().email().nullable().optional(),
   mobilePhone: z.string().nullable().optional(),
-  // Campos extras (opcionais, se você quiser persistir)
+  // Campos extras
+  employer: z.string().nullable().optional(),
+  quantity: z.number().nullable().optional(),
   cpf: z.string().nullable().optional(),
   registration: z.string().nullable().optional(),
   salaryWallet: z.string().nullable().optional(),
   salaryReal: z.string().nullable().optional(),
-  insalubrity: z.boolean().optional(),
+  insalubrity: z.boolean().nullable().optional(),
   insalubrityPercent: z.string().nullable().optional(),
-  hazard: z.boolean().optional(),
+  hazard: z.boolean().nullable().optional(),
   hazardPercent: z.string().nullable().optional(),
   negotiations: z.string().nullable().optional(),
   pix: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
+  Fazenda: z.string().nullable().optional(),
 });
 
 const bodySchema = z.object({
