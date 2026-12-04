@@ -77,8 +77,16 @@ export function EmployeeListPage() {
     try {
       const data = await file.arrayBuffer();
       const workbook = XLSX.read(data, { type: 'array' });
+      
+      // CORREÇÃO AQUI: verifica se existe alguma aba antes de acessar
       const sheetName = workbook.SheetNames[0];
+      if (!sheetName) {
+        throw new Error('A planilha não contém abas válidas.');
+      }
       const worksheet = workbook.Sheets[sheetName];
+      if (!worksheet) {
+        throw new Error('Não foi possível ler os dados da planilha.');
+      }
       
       // Lê a planilha como JSON (espera colunas com cabeçalhos)
       const json: any[] = XLSX.utils.sheet_to_json(worksheet);
@@ -87,13 +95,12 @@ export function EmployeeListPage() {
       const rows = json.map((row) => ({
         fullName: row['Nome'] || row['nome'] || row['Nome Completo'] || '',
         role: row['Cargo'] || row['cargo'] || '',
-        departmentId: row['Departamento ID'] || row['departmentId'] || '00000000-0000-0000-0000-000000000000', // UUID de fallback
-        unitId: row['Unidade ID'] || row['unitId'] || '00000000-0000-0000-0000-000000000000', // UUID de fallback
+        departmentId: row['Departamento ID'] || row['departmentId'] || '00000000-0000-0000-0000-000000000000',
+        unitId: row['Unidade ID'] || row['unitId'] || '00000000-0000-0000-0000-000000000000',
         birthDate: row['Nascimento'] || row['birthDate'] || '1900-01-01',
         startDate: row['Data Início'] || row['startDate'] || new Date().toISOString().split('T')[0],
         corporateEmail: row['Email'] || row['corporateEmail'] || null,
         mobilePhone: row['Celular'] || row['mobilePhone'] || null,
-        // Campos extras (se o Worker aceitar)
         cpf: row['CPF'] || row['cpf'] || null,
         registration: row['Registro'] || row['registration'] || null,
         salaryWallet: row['Salário Carteira'] || row['salaryWallet'] || null,
@@ -107,7 +114,6 @@ export function EmployeeListPage() {
         notes: row['Observação'] || row['notes'] || null,
       }));
 
-      // Envia para o Worker
       const response = await fetch(`${import.meta.env.VITE_EMPLOYEES_API_URL}/v1/employees/import`, {
         method: 'POST',
         headers: {
