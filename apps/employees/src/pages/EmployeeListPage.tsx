@@ -65,7 +65,7 @@ export function EmployeeListPage() {
     window.print();
   };
 
-  // --- FUNÇÃO DE UPLOAD (LÊ O EXCEL NO NAVEGADOR E ENVIA JSON) ---
+  // --- FUNÇÃO DE UPLOAD (LÊ O EXCEL E ENVIA JSON PARA O WORKER) ---
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -75,23 +75,46 @@ export function EmployeeListPage() {
     setError(null);
 
     try {
-      // 1. Lê o arquivo Excel no frontend
       const data = await file.arrayBuffer();
       const workbook = XLSX.read(data, { type: 'array' });
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
       
-      // Converte a planilha para JSON
-      const json = XLSX.utils.sheet_to_json(worksheet);
-      
-      // 2. Envia o JSON para o Worker
-      const response = await fetch(`${import.meta.env.VITE_EMPLOYEES_API_URL}/v1/employees/import-json`, {
+      // Lê a planilha como JSON (espera colunas com cabeçalhos)
+      const json: any[] = XLSX.utils.sheet_to_json(worksheet);
+
+      // Mapeia as colunas em português para o formato que o Worker espera
+      const rows = json.map((row) => ({
+        fullName: row['Nome'] || row['nome'] || row['Nome Completo'] || '',
+        role: row['Cargo'] || row['cargo'] || '',
+        departmentId: row['Departamento ID'] || row['departmentId'] || '00000000-0000-0000-0000-000000000000', // UUID de fallback
+        unitId: row['Unidade ID'] || row['unitId'] || '00000000-0000-0000-0000-000000000000', // UUID de fallback
+        birthDate: row['Nascimento'] || row['birthDate'] || '1900-01-01',
+        startDate: row['Data Início'] || row['startDate'] || new Date().toISOString().split('T')[0],
+        corporateEmail: row['Email'] || row['corporateEmail'] || null,
+        mobilePhone: row['Celular'] || row['mobilePhone'] || null,
+        // Campos extras (se o Worker aceitar)
+        cpf: row['CPF'] || row['cpf'] || null,
+        registration: row['Registro'] || row['registration'] || null,
+        salaryWallet: row['Salário Carteira'] || row['salaryWallet'] || null,
+        salaryReal: row['Salário Real'] || row['salaryReal'] || null,
+        insalubrity: row['Insalubridade'] || row['insalubrity'] || false,
+        insalubrityPercent: row['Insalubridade %'] || row['insalubrityPercent'] || null,
+        hazard: row['Periculosidade'] || row['hazard'] || false,
+        hazardPercent: row['Periculosidade %'] || row['hazardPercent'] || null,
+        negotiations: row['Negociações'] || row['negotiations'] || null,
+        pix: row['PIX'] || row['pix'] || null,
+        notes: row['Observação'] || row['notes'] || null,
+      }));
+
+      // Envia para o Worker
+      const response = await fetch(`${import.meta.env.VITE_EMPLOYEES_API_URL}/v1/employees/import`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('sgt.access_token')}`,
         },
-        body: JSON.stringify({ employees: json }),
+        body: JSON.stringify({ rows }),
       });
 
       if (!response.ok) {
@@ -99,14 +122,15 @@ export function EmployeeListPage() {
         throw new Error(errData.error?.message || 'Erro ao importar dados');
       }
 
-      setImportMessage(`${json.length} colaboradores importados com sucesso!`);
-      fetchData(); // Recarrega a lista
+      const result = await response.json();
+      setImportMessage(`Importação concluída: ${result.data.inserted} inseridos, ${result.data.skipped} ignorados.`);
+      fetchData();
       
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro desconhecido no upload');
     } finally {
       setImporting(false);
-      e.target.value = ''; // Permite subir o mesmo arquivo novamente
+      e.target.value = '';
     }
   };
 
@@ -133,7 +157,7 @@ export function EmployeeListPage() {
               {importing ? 'Processando...' : '↑ Importar Lote (Excel)'}
               <input 
                 type="file" 
-                accept=".xlsx,.xls" // Por enquanto, apenas Excel
+                accept=".xlsx,.xls"
                 style={{ display: 'none' }} 
                 onChange={handleFileUpload}
                 disabled={importing}
