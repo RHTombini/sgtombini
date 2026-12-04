@@ -41,12 +41,45 @@
   color: var(--gt-graphite-600);
 }
 
+/* LISTAGEM E FILTROS */
 .emp-page { display: grid; gap: var(--gt-space-4); }
-.emp-page__header { display: flex; align-items: center; justify-content: space-between; }
-.emp-filters { display: flex; gap: var(--gt-space-3); flex-wrap: wrap; }
-.emp-filters .ds-input { max-width: 280px; }
-.emp-pagination { display: flex; gap: var(--gt-space-3); align-items: center; justify-content: center; }
+.emp-page__header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.emp-filters { display: flex; gap: var(--gt-space-3); flex-wrap: wrap; margin-bottom: 16px; }
+.emp-filters .ds-input { max-width: 300px; width: 100%; }
 
+/* ABAS (TABS) */
+.emp-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--gt-divider);
+  gap: 24px;
+  margin-top: 8px;
+}
+
+.emp-tab {
+  background: transparent;
+  border: none;
+  padding: 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gt-graphite-400);
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  transition: all 0.2s;
+}
+
+.emp-tab:hover {
+  color: var(--gt-graphite-800);
+}
+
+.emp-tab.active {
+  color: var(--gt-green-600);
+  border-bottom-color: var(--gt-green-600);
+}
+
+/* PAGINAÇÃO */
+.emp-pagination { display: flex; gap: var(--gt-space-3); align-items: center; justify-content: center; margin-top: 16px; }
+
+/* FORMULÁRIO */
 .emp-form { display: grid; gap: var(--gt-space-4); }
 .emp-form__section {
   border: 1px solid var(--gt-divider);
@@ -58,6 +91,7 @@
 }
 .emp-form__actions { display: flex; gap: var(--gt-space-3); justify-content: flex-end; }
 
+/* CARDS E CHECKBOX */
 .emp-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -69,4 +103,11 @@
   align-items: center;
   gap: var(--gt-space-2);
   font-size: var(--gt-fs-sm);
+}
+
+/* AJUSTE DA TABELA PARA MUITAS COLUNAS */
+.ds-table th, .ds-table td {
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 10px 12px;
 }
